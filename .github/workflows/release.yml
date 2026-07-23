@@ -1,0 +1,122 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing v* tag to rebuild and republish
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+      REGISTRY_TOKEN: ${{ secrets.MARKET_REGISTRY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 20
+          package-manager-cache: false
+
+      - name: Validate release tag
+        run: |
+          case "$RELEASE_TAG" in
+            v*) ;;
+            *) echo "release tag must start with v: $RELEASE_TAG" >&2; exit 1 ;;
+          esac
+          test "$(node -p "require('./package.json').version")" = "${RELEASE_TAG#v}"
+          test "$(node -p "require('./public/parti.room.json').version")" = "${RELEASE_TAG#v}"
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      - name: Validate room package
+        run: |
+          test -f dist/parti.room.json
+          test -f dist/index.html
+          test -f dist/room.worker.js
+
+      - name: Package parti.room.zip
+        working-directory: dist
+        run: zip -r "$GITHUB_WORKSPACE/parti.room.zip" .
+
+      - name: Create or update release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp dist/parti.room.json parti.room.json
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" parti.room.zip parti.room.json --clobber
+          else
+            gh release create "$RELEASE_TAG" parti.room.zip parti.room.json \
+              --title "$RELEASE_TAG" --generate-notes
+          fi
+
+      - name: Publish dist/ to the parti-package branch
+        run: |
+          publish_dir="$(mktemp -d)"
+          cp -R dist/. "$publish_dir/"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan parti-package-publish
+          git rm -rf . >/dev/null 2>&1 || true
+          git clean -fdx
+          cp -R "$publish_dir/." .
+          git add -A
+          git commit -m "parti package $RELEASE_TAG"
+          git push -f origin HEAD:parti-package
+
+      - name: Publish or refresh market issue on glink25/Parti
+        if: ${{ env.REGISTRY_TOKEN != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.MARKET_REGISTRY_TOKEN }}
+        run: |
+          REGISTRY="glink25/Parti"
+          REPO="glink24/parti-xiangqi"
+          REF="parti-package"
+          TITLE="[parti-room] ${REPO}@${REF}"
+          echo "=== ${TITLE} ==="
+
+          DESC=$(python3 -c "import json; d=json.load(open('parti.room.json')); print(d.get('description',''))" 2>/dev/null || true)
+          VERSION=$(python3 -c "import json; d=json.load(open('parti.room.json')); print(d.get('version','0.1.0'))" 2>/dev/null || true)
+
+          ISSUE_NUM=$(gh issue list \
+            --repo "$REGISTRY" \
+            --search "\"${TITLE}\" in:title" \
+            --state open \
+            --json number \
+            --jq '.[0].number' 2>/dev/null || true)
+
+          if [ -z "$ISSUE_NUM" ] || [ "$ISSUE_NUM" = "null" ]; then
+            echo "  No existing issue, creating..."
+            ISSUE_BODY=$(printf '### 房间仓库 / Room repository\n\n%s\n\n### Git ref（可选 / optional）\n\n%s\n\n### 游戏简介 / Game introduction\n\n%s\n\n### 发布前确认 / Pre-flight checklist\n\n- [x] 仓库中包含 parti.room.json 和 manifest entry 声明的全部文件，且已在 Parti web 中验证可正常游玩\n- [x] manifest 的 id、name、version、description 填写完整（市场列表直接展示）\n\n> 版本: %s' \
+              "$REPO" \
+              "$REF" \
+              "${DESC}" \
+              "${VERSION}")
+            gh issue create \
+              --repo "$REGISTRY" \
+              --title "$TITLE" \
+              --body "$ISSUE_BODY"
+            echo "  Issue created, waiting for triage"
+          else
+            echo "  Found issue #${ISSUE_NUM}, refreshing..."
+            BODY=$(gh issue view "$ISSUE_NUM" --repo "$REGISTRY" --json body --jq '.body')
+            TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            UPDATED_BODY=$(printf '%s\n\n<!-- parti-auto-refresh: %s -->' "$BODY" "$TIMESTAMP")
+            echo "$UPDATED_BODY" | gh issue edit "$ISSUE_NUM" --repo "$REGISTRY" --body-file -
+            echo "  Issue #${ISSUE_NUM} refreshed"
+          fi
