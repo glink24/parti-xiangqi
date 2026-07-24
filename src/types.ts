@@ -34,6 +34,7 @@ export interface PlayerInfo { id: string; name: string; ready: boolean }
 
 export interface GameState {
   schema: 2;
+  gameId: number;
   hostId: string | null;
   phase: Phase;
   mode: GameMode;

@@ -18,7 +18,7 @@ interface Context {
 interface ActionEvent<T = unknown> { player: RoomPlayer; payload: T }
 
 const freshState = (): GameState => ({
-  schema: 2, hostId: null, phase: "lobby", mode: "ai", players: {}, seats: { red: null, black: null },
+  schema: 2, gameId: 0, hostId: null, phase: "lobby", mode: "ai", players: {}, seats: { red: null, black: null },
   board: createInitialBoard(), turn: "red", winner: null, finishReason: null,
   lastMove: null, moveNumber: 0, revision: 0,
 });
@@ -69,6 +69,7 @@ function assignSides(ctx: Context) {
 
 function startGame(ctx: Context) {
   assignSides(ctx);
+  ctx.state.gameId++;
   ctx.state.board = createInitialBoard();
   ctx.state.turn = "red";
   ctx.state.phase = "playing";

@@ -332,6 +332,29 @@ export class Battlefield {
     this.recenterJob = { started: performance.now(), duration: 800, from: this.currentPose(), to };
   }
 
+  resetForNewGame(playerSide: Side | null) {
+    if (this.cinematic) {
+      this.scene.remove(this.cinematic.particles, this.cinematic.impact);
+    }
+    this.cinematic = null;
+    this.animationQueue.length = 0;
+    this.recenterJob = null;
+    this.pendingRecenter = false;
+    this.renderer.toneMappingExposure = 1.05;
+    this.controls.enabled = true;
+    if (this.invalidShake) {
+      this.invalidShake.view.position.copy(this.invalidShake.origin);
+      this.invalidShake = null;
+    }
+    for (const view of this.pieces.values()) {
+      view.group.rotation.set(0, 0, 0);
+      view.group.scale.setScalar(1);
+    }
+    this.clearSelection();
+    this.applyPose(this.standardPose(playerSide));
+    this.controls.update();
+  }
+
   setState(state: GameState, playerSide: Side | null) {
     this.state = state;
     const sideChanged = playerSide !== this.playerSide;

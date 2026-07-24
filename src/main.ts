@@ -1,4 +1,6 @@
 import "./style.css";
+import { describeAgentView } from "./agent-access";
+import { consumeAnimationState, type AnimationCursor } from "./animation-cursor";
 import { AudioEngine } from "./audio";
 import { Battlefield } from "./scene";
 import type { GameMode, GameState, MoveValidationReason, Side } from "./types";
@@ -10,7 +12,7 @@ const status=$("status"),skip=$("skip"),sideBadge=$("side-badge"),identity=$("id
 let current:GameState|null=null;
 let currentMode:GameMode="ai";
 let soundEnabled=true,motionEnabled=!matchMedia("(prefers-reduced-motion: reduce)").matches,qualityHigh=true;
-let lastAnimatedMove=0;
+const animationCursor:AnimationCursor={gameId:null,moveId:0};
 let feedbackTimer=0;
 const audio=new AudioEngine();
 
@@ -63,8 +65,11 @@ function updateLobby(state:GameState){
 }
 function renderState(state:GameState){
   const previous=current;current=state;const side=mySide(state);
+  $("agent-live").textContent=describeAgentView(state,parti.playerId).narrative;
+  const animationUpdate=consumeAnimationState(animationCursor,state.gameId,state.lastMove?.id??null);
+  if(animationUpdate.newGame)battlefield.resetForNewGame(side);
   audio.setPhase(state.phase);
-  const shouldAnimate=Boolean(state.lastMove&&state.lastMove.id>lastAnimatedMove&&motionEnabled&&previous?.phase==="playing");
+  const shouldAnimate=Boolean(state.lastMove&&animationUpdate.newMove&&motionEnabled);
   if(shouldAnimate)battlefield.animateMove(state.lastMove!);
   battlefield.setState(state,side);
   if(previous?.phase==="playing"&&previous.turn!==state.turn&&state.phase==="playing"&&state.turn===side)battlefield.recenter();
@@ -77,8 +82,7 @@ function renderState(state:GameState){
     turn.textContent=state.phase==="finished"?"战局已定":`${sideName(state.turn)}行棋`;
     status.textContent=state.phase==="finished"?"尘埃落定":state.turn===side?"轮到你了 · 请选择棋子":state.seats[state.turn]==="ai"?"AI 正在思考…":`等待${sideName(state.turn)}`;
   }
-  if(state.lastMove&&state.lastMove.id>lastAnimatedMove){
-    lastAnimatedMove=state.lastMove.id;
+  if(state.lastMove&&animationUpdate.newMove){
     if(shouldAnimate&&battlefield.isCameraAnimating())skip.classList.remove("hidden");
     const events=state.lastMove.events??[];
     if(events.includes("checkmate"))announce("绝杀 · 山河定");
@@ -111,6 +115,7 @@ $("motion").onclick=()=>{motionEnabled=!motionEnabled;battlefield.setReducedMoti
 $("recenter").onclick=()=>battlefield.recenter();
 $("sound").onclick=()=>{soundEnabled=!soundEnabled;audio.setEnabled(soundEnabled);$("sound").textContent=`声音·${soundEnabled?"开":"关"}`};
 
+parti.exposeToAgent(state=>describeAgentView(state,parti.playerId));
 parti.onState(renderState);
 parti.onEvent("game:started",()=>{announce("开 战");audio.gameStart()});
 parti.onEvent("game:finished",(payload)=>{
