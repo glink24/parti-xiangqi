@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#16120d" />
+    <title>楚汉弈境 · 3D 中国象棋</title>
+    <script type="module" crossorigin src="./assets/index-ea3UiKW8.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CW9yQdRY.css">
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="battlefield" aria-label="3D 中国象棋棋盘"></canvas>
+      <header class="topbar">
+        <div class="brand"><span class="seal">弈</span><div><strong>楚汉弈境</strong><small>LOW-POLY XIANGQI</small></div></div>
+        <div class="controls">
+          <button id="quality" class="icon-button" aria-label="切换画质">画质·高</button>
+          <button id="motion" class="icon-button" aria-label="切换动画">镜头·完整</button>
+          <button id="recenter" class="icon-button" aria-label="回正本方视角">视角·回正</button>
+          <button id="sound" class="icon-button" aria-label="切换声音">声音·开</button>
+        </div>
+      </header>
+
+      <section id="lobby" class="panel lobby">
+        <p class="eyebrow">PARTI ROOM · 1–2 PLAYERS</p>
+        <h1>一局棋，<br />再分楚汉。</h1>
+        <p class="lead">执红或执黑皆由战局随机裁定。选择模式，踏入这片会呼吸的沙盘。</p>
+        <div class="mode-grid">
+          <button class="mode selected" data-mode="ai"><span>单人演武</span><small>对战基础 AI</small></button>
+          <button class="mode" data-mode="pvp"><span>双人对弈</span><small>等待第二位玩家</small></button>
+        </div>
+        <div id="players" class="players"></div>
+        <button id="start" class="primary">擂鼓开局</button>
+        <p id="lobby-note" class="note">每局重新随机分配红黑，红方先行</p>
+      </section>
+
+      <section id="hud" class="hud hidden">
+        <div class="turn-card">
+          <span id="side-badge" class="side-badge">红</span>
+          <div><small id="identity">你执红方</small><strong id="turn">红方行棋</strong></div>
+        </div>
+        <div id="status" class="status">请选择棋子</div>
+        <div class="game-actions">
+          <button id="skip" class="secondary hidden">跳过镜头</button>
+          <button id="resign" class="danger">认输</button>
+        </div>
+      </section>
+
+      <section id="result" class="panel result hidden">
+        <p class="eyebrow">BATTLE CONCLUDED</p>
+        <h2 id="result-title">红方胜</h2>
+        <p id="result-reason">将死</p>
+        <button id="rematch" class="primary">重整旗鼓</button>
+      </section>
+
+      <div id="rule-feedback" class="rule-feedback hidden" role="status" aria-live="polite"></div>
+      <div id="announcement" class="announcement hidden"><span></span></div>
+      <div id="agent-live" class="sr-only" aria-live="polite"></div>
+    </div>
+  </body>
+</html>
